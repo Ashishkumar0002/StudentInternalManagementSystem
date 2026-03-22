@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <!-- Background circle -->
+  <circle cx="100" cy="100" r="95" fill="#4f46e5" opacity="0.1"/>
+  
+  <!-- Main book shape -->
+  <path d="M 60 60 L 140 60 L 140 140 L 60 140 Z" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  
+  <!-- Book spine -->
+  <line x1="100" y1="60" x2="100" y2="140" stroke="#4f46e5" stroke-width="3" stroke-linecap="round"/>
+  
+  <!-- Reading lines (representing text) -->
+  <line x1="75" y1="80" x2="125" y2="80" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
+  <line x1="75" y1="95" x2="125" y2="95" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
+  <line x1="75" y1="110" x2="120" y2="110" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
+  <line x1="75" y1="125" x2="115" y2="125" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
+  
+  <!-- Graduation cap accent -->
+  <path d="M 130 50 L 140 45 L 150 50 Z" fill="#4f46e5"/>
+  <line x1="140" y1="50" x2="140" y2="58" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/>
+</svg>

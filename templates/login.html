@@ -1,0 +1,80 @@
+{% extends "auth_base.html" %}
+
+{% block title %}Login - Student Management System{% endblock %}
+
+{% block content %}
+<div style="width: 100%; max-width: 450px;">
+    <div style="background: white; border-radius: 12px; padding: 50px 40px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);">
+        <!-- Heading -->
+        <h2 style="text-align: center; font-size: 32px; font-weight: 700; color: #4f46e5; margin-bottom: 8px;">
+            <i class="fas fa-sign-in-alt"></i> Login
+        </h2>
+        <p style="text-align: center; color: #6b7280; margin-bottom: 30px; font-size: 14px;">Sign in to your account</p>
+
+        <!-- Login Form -->
+        <form method="POST" action="/auth/login">
+            <!-- Login As -->
+            <div style="margin-bottom: 25px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 10px; color: #1f2937; font-size: 14px;">Login As</label>
+                <select name="role" class="form-control" style="padding: 10px 15px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px; height: auto; background-color: white;">
+                    <option value="student">Student</option>
+                    <option value="teacher">Teacher</option>
+                </select>
+            </div>
+
+            <!-- Email -->
+            <div style="margin-bottom: 20px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 8px; color: #1f2937; font-size: 14px;">Email Address</label>
+                <input type="email" name="email" class="form-control" placeholder="Enter your email" style="padding: 10px 15px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+            </div>
+
+            <!-- Password -->
+            <div style="margin-bottom: 30px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 8px; color: #1f2937; font-size: 14px;">Password</label>
+                <input type="password" name="password" class="form-control" placeholder="Enter your password" style="padding: 10px 15px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+            </div>
+
+            <!-- Login Button -->
+            <button type="submit" class="btn" style="background: #4f46e5; color: white; width: 100%; padding: 12px; font-weight: 600; border: none; border-radius: 6px; margin-bottom: 20px; font-size: 15px;">
+                <i class="fas fa-sign-in-alt"></i> Login
+            </button>
+        </form>
+
+        <!-- Don't have account -->
+        <div style="text-align: center; padding-bottom: 20px; border-bottom: 1px solid #e5e7eb; margin-bottom: 20px;">
+            <p style="color: #6b7280; margin: 0; font-size: 14px;">Don't have an account?</p>
+        </div>
+
+        <!-- Register Links -->
+        <div style="display: flex; gap: 10px; flex-direction: column;">
+            <a href="/auth/register?role=student" class="btn" style="border: 1.5px solid #4f46e5; color: #4f46e5; background: white; padding: 10px; font-weight: 600; border-radius: 6px; text-decoration: none; text-align: center; font-size: 14px; transition: all 0.3s;">
+                <i class="fas fa-user-plus"></i> Register as Student
+            </a>
+            <a href="/auth/register?role=teacher" class="btn" style="border: 1.5px solid #4f46e5; color: #4f46e5; background: white; padding: 10px; font-weight: 600; border-radius: 6px; text-decoration: none; text-align: center; font-size: 14px; transition: all 0.3s;">
+                <i class="fas fa-chalkboard-user"></i> Register as Teacher
+            </a>
+        </div>
+    </div>
+</div>
+
+<style>
+    #role_teacher:checked + label {
+        border-color: #667eea !important;
+        background: #f0f4ff !important;
+    }
+
+    #role_teacher:checked + label > div:nth-child(1) {
+        color: #667eea !important;
+    }
+
+    .form-control:focus {
+        border-color: #667eea;
+        box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
+    }
+
+    button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4) !important;
+    }
+</style>
+{% endblock %}

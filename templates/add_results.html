@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Add Result - Student Management System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h2><i class="fas fa-file-alt"></i> Add New Result</h2>
+            <p class="text-muted">Enter student marks/results</p>
+        </div>
+        <a href="{{ url_for('teacher.view_results') }}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> Back
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-8 mx-auto">
+        <div class="card shadow-sm">
+            <div class="card-header bg-light">
+                <h5 class="mb-0">Result Details</h5>
+            </div>
+            <div class="card-body">
+                <form method="POST">
+                    <!-- Student Selection -->
+                    <div class="mb-3">
+                        <label for="student_id" class="form-label">
+                            <i class="fas fa-user"></i> Student
+                        </label>
+                        <select class="form-control" id="student_id" name="student_id" required>
+                            <option value="">-- Select Student --</option>
+                            {% for student in students %}
+                                <option value="{{ student.id }}">{{ student.user.name }} ({{ student.user.email }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <!-- Course Selection -->
+                    <div class="mb-3">
+                        <label for="course_id" class="form-label">
+                            <i class="fas fa-book"></i> Course
+                        </label>
+                        <select class="form-control" id="course_id" name="course_id" required>
+                            <option value="">-- Select Course --</option>
+                            {% for course in courses %}
+                                <option value="{{ course.id }}">{{ course.course_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <!-- Subject Name -->
+                    <div class="mb-3">
+                        <label for="subject" class="form-label">
+                            <i class="fas fa-graduation-cap"></i> Subject
+                        </label>
+                        <input type="text" class="form-control" id="subject" name="subject" placeholder="e.g., Mathematics" required>
+                    </div>
+                    
+                    <!-- Marks Obtained -->
+                    <div class="mb-3">
+                        <label for="marks" class="form-label">
+                            <i class="fas fa-percent"></i> Marks Obtained
+                        </label>
+                        <input type="number" class="form-control" id="marks" name="marks" step="0.01" min="0" placeholder="0.00" required>
+                    </div>
+                    
+                    <!-- Total Marks -->
+                    <div class="mb-3">
+                        <label for="total_marks" class="form-label">
+                            <i class="fas fa-square"></i> Total Marks
+                        </label>
+                        <input type="number" class="form-control" id="total_marks" name="total_marks" step="0.01" min="0" value="100" required>
+                    </div>
+                    
+                    <!-- Buttons -->
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-save"></i> Add Result
+                        </button>
+                        <a href="{{ url_for('teacher.view_results') }}" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Cancel
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Help user understand percentage calculation
+document.getElementById('marks').addEventListener('input', function() {
+    const marks = parseFloat(this.value) || 0;
+    const total = parseFloat(document.getElementById('total_marks').value) || 100;
+    const percentage = (marks / total * 100).toFixed(2);
+    console.log(`Percentage: ${percentage}%`);
+});
+
+document.getElementById('total_marks').addEventListener('input', function() {
+    const marks = parseFloat(document.getElementById('marks').value) || 0;
+    const total = parseFloat(this.value) || 100;
+    const percentage = (marks / total * 100).toFixed(2);
+    console.log(`Percentage: ${percentage}%`);
+});
+</script>
+{% endblock %}

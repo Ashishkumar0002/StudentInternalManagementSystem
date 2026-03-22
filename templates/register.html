@@ -1,0 +1,109 @@
+{% extends "auth_base.html" %}
+
+{% block title %}Register - Student Management System{% endblock %}
+
+{% block content %}
+<div style="width: 100%; max-width: 450px;">
+    <div style="background: white; border-radius: 12px; padding: 50px 40px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);">
+        <!-- Heading -->
+        <h2 style="text-align: center; font-size: 32px; font-weight: 700; color: #4f46e5; margin-bottom: 8px;">
+            <i class="fas fa-user-plus"></i> Register
+        </h2>
+        <p style="text-align: center; color: #6b7280; margin-bottom: 30px; font-size: 14px;">Create your new account</p>
+        
+        <form method="POST" action="/auth/register" enctype="multipart/form-data">
+            <!-- Full Name -->
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Full Name</label>
+                <input type="text" name="name" class="form-control" placeholder="Enter your full name" style="padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+            </div>
+
+            <!-- Email -->
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Email Address</label>
+                <input type="email" name="email" class="form-control" placeholder="Enter your email" style="padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+            </div>
+
+            <!-- Password -->
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Password</label>
+                <input type="password" name="password" class="form-control" placeholder="Min 6 characters" style="padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+            </div>
+
+            <!-- Confirm Password -->
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Confirm Password</label>
+                <input type="password" name="confirm_password" class="form-control" placeholder="Re-enter password" style="padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+            </div>
+
+            <!-- Father's Name -->
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Father's Name</label>
+                <input type="text" name="father_name" class="form-control" placeholder="Enter father's name" style="padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+            </div>
+
+            <!-- Phone -->
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Phone Number</label>
+                <input type="tel" name="phone" class="form-control" placeholder="10-15 digits" style="padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+            </div>
+
+            <!-- Address -->
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Address</label>
+                <textarea name="address" class="form-control" rows="2" placeholder="Enter your address" style="padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required></textarea>
+            </div>
+
+            <!-- Gender -->
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Gender</label>
+                <select name="gender" class="form-select" style="padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+                    <option value="">Select Gender</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                    <option value="Other">Other</option>
+                </select>
+            </div>
+
+            <!-- Date of Birth -->
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Date of Birth</label>
+                <input type="date" name="dob" class="form-control" style="padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+            </div>
+
+            <!-- Semester -->
+            <div style="margin-bottom: 15px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Current Semester</label>
+                <select name="semester" class="form-select" style="padding: 10px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;" required>
+                    <option value="">Select Semester</option>
+                    <option value="1">Semester 1</option>
+                    <option value="2">Semester 2</option>
+                    <option value="3">Semester 3</option>
+                    <option value="4">Semester 4</option>
+                    <option value="5">Semester 5</option>
+                    <option value="6">Semester 6</option>
+                    <option value="7">Semester 7</option>
+                    <option value="8">Semester 8</option>
+                </select>
+            </div>
+
+            <!-- Photo -->
+            <div style="margin-bottom: 25px;">
+                <label style="display: block; font-weight: 600; margin-bottom: 6px; color: #1f2937; font-size: 14px;">Profile Photo (Optional)</label>
+                <input type="file" name="photo" class="form-control" accept="image/*" style="padding: 8px 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 6px;">
+                <small style="color: #9ca3af; display: block; margin-top: 4px;">PNG, JPG, GIF (Max 16MB)</small>
+            </div>
+
+            <!-- Register Button -->
+            <button type="submit" class="btn" style="background: #4f46e5; color: white; width: 100%; padding: 12px; font-weight: 600; border: none; border-radius: 6px; margin-bottom: 20px; font-size: 15px;">
+                <i class="fas fa-user-plus"></i> Register
+            </button>
+        </form>
+
+        <!-- Already have account -->
+        <div style="text-align: center;">
+            <p style="color: #6b7280; margin: 0; font-size: 14px;">Already have an account? <a href="/auth/login" style="color: #4f46e5; text-decoration: none; font-weight: 600;">Login here</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}

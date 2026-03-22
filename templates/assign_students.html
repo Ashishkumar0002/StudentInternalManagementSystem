@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+
+{% block title %}Assign Students to {{ course.course_name }} - Student Management System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2><i class="fas fa-users"></i> Assign Students to Course</h2>
+    <p class="text-muted">Assign one or more students to {{ course.course_name }}</p>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="fas fa-book"></i> {{ course.course_name }}</h5>
+            </div>
+            <div class="card-body">
+                <p class="text-muted">{{ course.description }}</p>
+                
+                <form method="POST" action="{{ url_for('teacher.assign_students_to_course', course_id=course.id) }}">
+                    <div class="mb-4">
+                        <label class="form-label"><strong>Select Students to Assign</strong></label>
+                        <p class="text-muted small">Choose one or more students from the list below</p>
+                        
+                        {% if students %}
+                            <div class="student-selection-container border rounded p-3" style="max-height: 400px; overflow-y: auto;">
+                                {% for student in students %}
+                                    <div class="form-check mb-2">
+                                        <input class="form-check-input student-checkbox" 
+                                               type="checkbox" 
+                                               name="student_ids" 
+                                               value="{{ student.id }}"
+                                               id="student_{{ student.id }}"
+                                               {% if student.id in assigned_student_ids %}checked{% endif %}>
+                                        <label class="form-check-label" for="student_{{ student.id }}">
+                                            <strong>{{ student.user.name }}</strong>
+                                            <span class="text-muted small">({{ student.user.email }})</span>
+                                            <span class="badge bg-info">{{ student.marks|length }} marks</span>
+                                        </label>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% else %}
+                            <div class="alert alert-info" role="alert">
+                                <i class="fas fa-info-circle"></i> No students available in the system.
+                            </div>
+                        {% endif %}
+                    </div>
+                    
+                    <!-- Statistics -->
+                    <div class="row mb-3">
+                        <div class="col-md-6">
+                            <div class="alert alert-secondary mb-0">
+                                <p class="mb-0"><strong>Total Students:</strong> <span id="total-count">0</span> / {{ students|length }}</p>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="alert alert-info mb-0">
+                                <p class="mb-0"><strong>Selected Students:</strong> <span id="selected-count">0</span></p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Action Buttons -->
+                    <div class="mb-3">
+                        <button type="button" id="select-all-btn" class="btn btn-outline-primary btn-sm">
+                            <i class="fas fa-check-square"></i> Select All
+                        </button>
+                        <button type="button" id="deselect-all-btn" class="btn btn-outline-secondary btn-sm">
+                            <i class="fas fa-square"></i> Deselect All
+                        </button>
+                    </div>
+                    
+                    <!-- Submit Buttons -->
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-success" id="submit-btn">
+                            <i class="fas fa-save"></i> Assign Selected Students
+                        </button>
+                        <a href="{{ url_for('teacher.view_courses') }}" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Cancel
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Info Panel -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-info">
+            <div class="card-header bg-info text-white">
+                <h6 class="mb-0"><i class="fas fa-lightbulb"></i> Tips</h6>
+            </div>
+            <div class="card-body">
+                <ul class="list-unstyled small">
+                    <li class="mb-2">
+                        <i class="fas fa-check text-success"></i> 
+                        <strong>Select Multiple:</strong> Use checkboxes to select one or more students
+                    </li>
+                    <li class="mb-2">
+                        <i class="fas fa-check text-success"></i> 
+                        <strong>Quick Selection:</strong> Use "Select All" or "Deselect All" buttons
+                    </li>
+                    <li class="mb-2">
+                        <i class="fas fa-check text-success"></i> 
+                        <strong>View History:</strong> Currently assigned students are pre-selected
+                    </li>
+                    <li class="mb-2">
+                        <i class="fas fa-check text-success"></i> 
+                        <strong>Update Anytime:</strong> Change assignments by selecting/deselecting students
+                    </li>
+                </ul>
+            </div>
+        </div>
+        
+        <div class="card shadow-sm mt-3">
+            <div class="card-header bg-secondary text-white">
+                <h6 class="mb-0"><i class="fas fa-book"></i> Course Details</h6>
+            </div>
+            <div class="card-body">
+                <p class="mb-1"><strong>Course:</strong> {{ course.course_name }}</p>
+                <p class="mb-1"><strong>Total Subjects:</strong> {{ course.subjects|length }}</p>
+                <p class="mb-1"><strong>Enrolled Students:</strong> <span class="badge bg-primary">{{ assigned_student_ids|length }}</span></p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const checkboxes = document.querySelectorAll('.student-checkbox');
+    const selectedCount = document.getElementById('selected-count');
+    const totalCount = document.getElementById('total-count');
+    const selectAllBtn = document.getElementById('select-all-btn');
+    const deselectAllBtn = document.getElementById('deselect-all-btn');
+    
+    // Update count
+    function updateCount() {
+        const checked = Array.from(checkboxes).filter(cb => cb.checked).length;
+        selectedCount.textContent = checked;
+        totalCount.textContent = checkboxes.length;
+    }
+    
+    // Add event listeners to all checkboxes
+    checkboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', updateCount);
+    });
+    
+    // Select All button
+    selectAllBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        checkboxes.forEach(checkbox => checkbox.checked = true);
+        updateCount();
+    });
+    
+    // Deselect All button
+    deselectAllBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        checkboxes.forEach(checkbox => checkbox.checked = false);
+        updateCount();
+    });
+    
+    // Initial count
+    updateCount();
+});
+</script>
+
+<style>
+.student-selection-container {
+    background-color: #f8f9fa;
+}
+
+.form-check-input:checked {
+    background-color: #4f46e5;
+    border-color: #4f46e5;
+}
+</style>
+{% endblock %}

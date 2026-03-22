@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Student Management System{% endblock %}</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    <style>
+        /* Logo styling */
+        .sidebar-header .logo-link {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: inherit;
+            transition: opacity 0.3s ease;
+        }
+        
+        .sidebar-header .logo-link:hover {
+            opacity: 0.8;
+        }
+        
+        .sidebar-header .logo {
+            height: 40px;
+            width: 40px;
+            object-fit: contain;
+        }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- Unified Layout: sidebar/navbar rendered conditionally, single content block defined once -->
+    <div class="wrapper">
+        <!-- Sidebar Navigation (shown when authenticated) -->
+        {% if current_user.is_authenticated %}
+            <nav class="sidebar">
+                <div class="sidebar-header">
+                    <a href="{{ url_for('home') }}" class="logo-link">
+                        <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="SMS Logo" class="logo" title="Go to Dashboard">
+                        <h4>SMS</h4>
+                    </a>
+                </div>
+                
+                <ul class="nav navbar-nav">
+                    {% if current_user.is_teacher() %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'teacher.dashboard' %}active{% endif %}" href="{{ url_for('teacher.dashboard') }}">
+                                <i class="fas fa-chart-line"></i> Dashboard
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'teacher.view_students' %}active{% endif %}" href="{{ url_for('teacher.view_students') }}">
+                                <i class="fas fa-users"></i> Students
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'teacher.approvals' %}active{% endif %}" href="{{ url_for('teacher.approvals') }}">
+                                <i class="fas fa-check-circle"></i> Approvals
+                                {% set pending = pending_approvals|default(0) %}
+                                {% if pending > 0 %}
+                                    <span class="badge bg-danger">{{ pending }}</span>
+                                {% endif %}
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'teacher.view_courses' %}active{% endif %}" href="{{ url_for('teacher.view_courses') }}">
+                                <i class="fas fa-book"></i> Courses
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'teacher.view_subjects' %}active{% endif %}" href="{{ url_for('teacher.view_subjects') }}">
+                                <i class="fas fa-graduation-cap"></i> Subjects
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'teacher.view_results' %}active{% endif %}" href="{{ url_for('teacher.view_results') }}">
+                                <i class="fas fa-file-alt"></i> Results
+                            </a>
+                        </li>
+                    {% else %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'student.dashboard' %}active{% endif %}" href="{{ url_for('student.dashboard') }}">
+                                <i class="fas fa-home"></i> Dashboard
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'student.profile' %}active{% endif %}" href="{{ url_for('student.profile') }}">
+                                <i class="fas fa-user"></i> Profile
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'student.view_marks' %}active{% endif %}" href="{{ url_for('student.view_marks') }}">
+                                <i class="fas fa-file-alt"></i> My Marks
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'student.view_results' %}active{% endif %}" href="{{ url_for('student.view_results') }}">
+                                <i class="fas fa-chart-bar"></i> My Results
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.endpoint == 'student.change_password' %}active{% endif %}" href="{{ url_for('student.change_password') }}">
+                                <i class="fas fa-lock"></i> Change Password
+                            </a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </nav>
+        {% endif %}
+
+        <!-- Main Content Area -->
+        <main class="main-content {% if not current_user.is_authenticated %}public-layout{% endif %}">
+            {% if current_user.is_authenticated %}
+                {% include 'navbar.html' %}
+            {% endif %}
+
+            <div class="container-fluid page-content">
+                <!-- Flash Messages -->
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ 'danger' if category == 'error' else category }} alert-dismissible fade show" role="alert">
+                                {{ message }}
+                                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                            </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+
+                <!-- Single Page Content Block -->
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

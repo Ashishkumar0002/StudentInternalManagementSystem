@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block title %}View Students - Student Management System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h2><i class="fas fa-users"></i> Students</h2>
+            <p class="text-muted">Manage all student records</p>
+        </div>
+        <a href="{{ url_for('teacher.add_student') }}" class="btn btn-primary">
+            <i class="fas fa-user-plus"></i> Add New Student
+        </a>
+    </div>
+</div>
+
+<!-- Search Bar -->
+<div class="row mb-3">
+    <div class="col-md-12">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <form method="GET" class="d-flex gap-2">
+                    <input type="text" name="search" class="form-control" placeholder="Search by name, email, or phone..." value="{{ search }}">
+                    <select name="semester" class="form-select" style="max-width: 200px;">
+                        <option value="">All Semesters</option>
+                        {% for sem in range(1, 9) %}
+                            <option value="{{ sem }}" {% if current_semester == sem|string %}selected{% endif %}>Semester {{ sem }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-search"></i> Search
+                    </button>
+                    {% if search or current_semester %}
+                        <a href="{{ url_for('teacher.view_students') }}" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> Clear
+                        </a>
+                    {% endif %}
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Students Table -->
+<div class="row">
+    <div class="col-md-12">
+        {% if students %}
+        <div class="card shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                    <thead>
+                        <tr class="bg-light">
+                            <th>Name</th>
+                            <th>Email</th>
+                            <th>Phone</th>
+                            <th>Gender</th>
+                            <th>Semester</th>
+                            <th>Joined</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for student in students %}
+                        <tr>
+                            <td>
+                                <div class="d-flex align-items-center">
+                                    <img src="{{ url_for('static', filename='uploads/' + student.photo_path) }}" 
+                                         alt="Photo" class="rounded-circle me-2" width="32" height="32">
+                                    {{ student.user.name }}
+                                </div>
+                            </td>
+                            <td>{{ student.user.email }}</td>
+                            <td>{{ student.phone }}</td>
+                            <td>{{ student.gender }}</td>
+                            <td>
+                                <span class="badge bg-primary">Semester {{ student.semester }}</span>
+                                {% if student.is_graduated %}<span class="badge bg-success">Graduated</span>{% endif %}
+                            </td>
+                            <td>{{ student.user.created_at.strftime('%d %b %Y') }}</td>
+                            <td>
+                                <a href="{{ url_for('teacher.edit_student', student_id=student.id) }}" 
+                                   class="btn btn-sm btn-info" title="Edit">
+                                    <i class="fas fa-edit"></i>
+                                </a>
+                                {% if not student.is_graduated %}
+                                <form method="POST" action="{{ url_for('teacher.promote_student_semester', student_id=student.id) }}" style="display:inline;">
+                                    <button type="submit" class="btn btn-sm btn-success" title="Promote to Next Semester">
+                                        <i class="fas fa-arrow-up"></i>
+                                    </button>
+                                </form>
+                                {% endif %}
+                                <button class="btn btn-sm btn-danger" data-bs-toggle="modal" 
+                                        data-bs-target="#deleteModal" onclick="setDeleteId('{{ student.id }}', '{{ student.user.name }}')">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <!-- Pagination -->
+        {% if pagination.pages > 1 %}
+        <nav class="mt-4">
+            <ul class="pagination justify-content-center">
+                {% if pagination.has_prev %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('teacher.view_students', page=pagination.prev_num, search=search) }}">Previous</a>
+                    </li>
+                {% endif %}
+                
+                {% for page_num in pagination.iter_pages() %}
+                    {% if page_num %}
+                        <li class="page-item {% if page_num == pagination.page %}active{% endif %}">
+                            <a class="page-link" href="{{ url_for('teacher.view_students', page=page_num, search=search) }}">{{ page_num }}</a>
+                        </li>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if pagination.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('teacher.view_students', page=pagination.next_num, search=search) }}">Next</a>
+                    </li>
+                {% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        
+        {% else %}
+        <div class="card shadow-sm">
+            <div class="card-body text-center py-5">
+                <i class="fas fa-inbox" style="font-size: 48px; color: #ddd;"></i>
+                <p class="text-muted mt-3">No students found.</p>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirm Delete</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete <strong id="studentName"></strong>?</p>
+                <p class="text-danger"><small>This action cannot be undone.</small></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-danger" id="confirmDeleteBtn">Delete</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function setDeleteId(studentId, studentName) {
+    document.getElementById('studentName').textContent = studentName;
+    // Build a safe base URL with placeholder 0, then replace the placeholder with the real id
+    const baseDeleteUrl = '{{ url_for("teacher.delete_student", student_id=0) }}';
+    document.getElementById('confirmDeleteBtn').parentElement.action = baseDeleteUrl.replace('/0/', '/' + studentId + '/');
+}
+</script>
+{% endblock %}

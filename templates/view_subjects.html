@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+
+{% block title %}Manage Subjects - Student Management System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h2><i class="fas fa-graduation-cap"></i> Manage Subjects</h2>
+            <p class="text-muted">Organize subjects by courses</p>
+        </div>
+        <a href="{{ url_for('teacher.add_subject') }}" class="btn btn-success">
+            <i class="fas fa-plus"></i> Add New Subject
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    {% if courses %}
+        {% for course in courses %}
+        <div class="col-md-6 mb-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-light">
+                    <h5 class="mb-0"><i class="fas fa-book"></i> {{ course.course_name }}</h5>
+                </div>
+                <div class="card-body">
+                    {% if course.subjects %}
+                        <div class="list-group">
+                            {% for subject in course.subjects %}
+                            <div class="list-group-item d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h6 class="mb-1">{{ subject.subject_name }}</h6>
+                                    {% if subject.description %}
+                                        <p class="text-muted small mb-0">{{ subject.description }}</p>
+                                    {% endif %}
+                                </div>
+                                <button class="btn btn-sm btn-danger" data-bs-toggle="modal" 
+                                        data-bs-target="#deleteModal" 
+                                        onclick="setDeleteId('{{ subject.id }}', '{{ subject.subject_name }}')">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="text-muted text-center py-4">No subjects added yet</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="col-md-12">
+            <div class="card shadow-sm">
+                <div class="card-body text-center py-5">
+                    <i class="fas fa-inbox" style="font-size: 48px; color: #ddd;"></i>
+                    <p class="text-muted mt-3">No courses available. Please add a course first.</p>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirm Delete</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete subject <strong id="subjectName"></strong>?</p>
+                <p class="text-danger"><small>This action cannot be undone.</small></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-danger">Delete</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function setDeleteId(subjectId, subjectName) {
+    document.getElementById('subjectName').textContent = subjectName;
+    const baseDeleteUrl = '{{ url_for("teacher.delete_subject", subject_id=0) }}';
+    document.querySelector('#deleteModal form').action = baseDeleteUrl.replace('/0/', '/' + subjectId + '/');
+}
+</script>
+{% endblock %}

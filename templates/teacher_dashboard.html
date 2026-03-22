@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}Teacher Dashboard - Student Management System{% endblock %}
+
+{% block content %}
+<div class="dashboard-header">
+    <div class="header-content">
+        <h1>Welcome back, <span class="highlight">{{ current_user.name }}</span> 👋</h1>
+        <p class="header-subtitle">Here's what's happening with your students today</p>
+    </div>
+    <a href="{{ url_for('auth.logout') }}" class="btn btn-logout">
+        <i class="fas fa-sign-out-alt"></i> Logout
+    </a>
+</div>
+
+<!-- Statistics Cards Grid -->
+<div class="stats-grid">
+    <div class="stat-card modern">
+        <div class="stat-header">
+            <h6>Total Students</h6>
+            <i class="fas fa-users"></i>
+        </div>
+        <div class="stat-value">{{ total_students }}</div>
+        <div class="stat-footer">Active enrollments</div>
+    </div>
+    
+    <div class="stat-card modern">
+        <div class="stat-header">
+            <h6>Total Courses</h6>
+            <i class="fas fa-book"></i>
+        </div>
+        <div class="stat-value">{{ total_courses }}</div>
+        <div class="stat-footer">Available courses</div>
+    </div>
+    
+    <div class="stat-card modern {% if (pending_approvals|default(0)) > 0 %}alert-card{% endif %}">
+        <div class="stat-header">
+            <h6>Pending Approvals</h6>
+            <i class="fas fa-hourglass-half"></i>
+        </div>
+        <div class="stat-value">{{ pending_approvals|default(0) }}</div>
+        <div class="stat-footer">Awaiting review</div>
+        {% if (pending_approvals|default(0)) > 0 %}
+            <a href="{{ url_for('teacher.approvals') }}" class="btn btn-sm btn-primary mt-3">Review Approvals</a>
+        {% endif %}
+    </div>
+    
+    <div class="stat-card modern">
+        <div class="stat-header">
+            <h6>New This Week</h6>
+            <i class="fas fa-user-plus"></i>
+        </div>
+        <div class="stat-value">{{ recent_registrations|default([])|length }}</div>
+        <div class="stat-footer">Recent registrations</div>
+    </div>
+</div>
+
+<!-- Semester-wise Student Distribution -->
+<div class="section-card">
+    <div class="section-header">
+        <h5><i class="fas fa-graduation-cap"></i> Students by Semester</h5>
+    </div>
+    <div class="row">
+        {% for sem in range(1, 9) %}
+        <div class="col-md-3 col-sm-6 mb-3">
+            <div class="card text-center" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none;">
+                <div class="card-body">
+                    <h6 class="card-title">Semester {{ sem }}</h6>
+                    {% set key = 'sem_' ~ sem %}
+                    {% set count = semester_stats.get(key, 0) %}
+                    <div style="font-size: 28px; font-weight: bold;">{{ count }}</div>
+                    <small>{{ 'students' if count != 1 else 'student' }}</small>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Quick Actions Section -->
+<div class="section-card">
+    <div class="section-header">
+        <h5><i class="fas fa-lightning"></i> Quick Actions</h5>
+    </div>
+    <div class="actions-grid">
+        <a href="{{ url_for('teacher.add_student') }}" class="action-btn">
+            <div class="action-icon">
+                <i class="fas fa-user-plus"></i>
+            </div>
+            <div class="action-text">
+                <h6>Add Student</h6>
+                <p>Register new students</p>
+            </div>
+            <i class="fas fa-chevron-right"></i>
+        </a>
+        
+        <a href="{{ url_for('teacher.add_course') }}" class="action-btn">
+            <div class="action-icon">
+                <i class="fas fa-book-plus"></i>
+            </div>
+            <div class="action-text">
+                <h6>Add Course</h6>
+                <p>Create new courses</p>
+            </div>
+            <i class="fas fa-chevron-right"></i>
+        </a>
+        
+        <a href="{{ url_for('teacher.add_marks') }}" class="action-btn">
+            <div class="action-icon">
+                <i class="fas fa-file-edit"></i>
+            </div>
+            <div class="action-text">
+                <h6>Enter Marks</h6>
+                <p>Record student marks</p>
+            </div>
+            <i class="fas fa-chevron-right"></i>
+        </a>
+        
+        <a href="{{ url_for('teacher.approvals') }}" class="action-btn">
+            <div class="action-icon">
+                <i class="fas fa-check-circle"></i>
+            </div>
+            <div class="action-text">
+                <h6>Review Approvals</h6>
+                <p>Approve pending registrations</p>
+            </div>
+            <i class="fas fa-chevron-right"></i>
+        </a>
+    </div>
+</div>
+
+<!-- Recent Registrations -->
+{% if recent_registrations %}
+<div class="section-card">
+    <div class="section-header">
+        <h5><i class="fas fa-clock"></i> Recent Registrations</h5>
+        <a href="{{ url_for('teacher.view_students') }}" class="view-all-link">View All</a>
+    </div>
+    <div class="table-responsive">
+        <table class="modern-table">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for registration in recent_registrations[:5] %}
+                <tr>
+                    <td>
+                        <div class="table-user">
+                            <div class="user-avatar">{{ registration.name[0] }}</div>
+                            {{ registration.name }}
+                        </div>
+                    </td>
+                    <td>{{ registration.email }}</td>
+                    <td>
+                        {% if registration.approved %}
+                            <span class="status-badge success">Approved</span>
+                        {% else %}
+                            <span class="status-badge warning">Pending</span>
+                        {% endif %}
+                    </td>
+                        <td>{{ registration.created_at.strftime('%d %b %Y') if registration.created_at else '' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}

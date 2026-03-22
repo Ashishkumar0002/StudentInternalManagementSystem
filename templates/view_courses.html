@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+
+{% block title %}View Courses - Student Management System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h2><i class="fas fa-book"></i> Courses</h2>
+            <p class="text-muted">Manage all courses</p>
+        </div>
+        <a href="{{ url_for('teacher.add_course') }}" class="btn btn-success">
+            <i class="fas fa-book-plus"></i> Add New Course
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    {% if courses %}
+        {% for course in courses %}
+        <div class="col-md-4 mb-3">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-light">
+                    <h6 class="mb-0"><i class="fas fa-book"></i> {{ course.course_name }}</h6>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted">{{ course.description if course.description else 'No description' }}</p>
+                    <p class="mb-0"><small class="text-muted">Added: {{ course.created_at.strftime('%d %b %Y') }}</small></p>
+                </div>
+                <div class="card-footer bg-light">
+                    <div class="btn-group w-100" role="group">
+                        <a href="{{ url_for('teacher.assign_students_to_course', course_id=course.id) }}" 
+                           class="btn btn-sm btn-info flex-grow-1">
+                            <i class="fas fa-users"></i> Assign Students
+                        </a>
+                        <button class="btn btn-sm btn-danger" data-bs-toggle="modal" 
+                                data-bs-target="#deleteModal" onclick="setCourseId('{{ course.id }}', '{{ course.course_name }}')">
+                            <i class="fas fa-trash"></i> Delete
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+    <div class="col-md-12">
+        <div class="card shadow-sm">
+            <div class="card-body text-center py-5">
+                <i class="fas fa-inbox" style="font-size: 48px; color: #ddd;"></i>
+                <p class="text-muted mt-3">No courses yet.</p>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirm Delete</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete <strong id="courseName"></strong>?</p>
+                <p class="text-danger"><small>All associated marks will also be deleted.</small></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <form method="POST" style="display: inline;">
+                    <button type="submit" class="btn btn-danger" id="confirmDeleteBtn">Delete</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function setCourseId(courseId, courseName) {
+    document.getElementById('courseName').textContent = courseName;
+    // Build safe base URL with placeholder 0, then replace with actual id
+    const baseDeleteUrl = '{{ url_for("teacher.delete_course", course_id=0) }}';
+    document.getElementById('confirmDeleteBtn').parentElement.action = baseDeleteUrl.replace('/0/', '/' + courseId + '/');
+}
+</script>
+{% endblock %}
