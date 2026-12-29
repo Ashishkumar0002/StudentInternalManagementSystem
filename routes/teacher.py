@@ -7,6 +7,9 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from models import db, User, Student, Course, Marks, Subject, StudentSubject, StudentCourse
 from datetime import datetime
+from sqlalchemy.exc import IntegrityError
+from marks_validation import (validate_scores, resolve_mark_subject,
+                              ensure_marks_schema, duplicate_mark)
 from functools import wraps
 import os
 from utils import (
@@ -515,123 +518,91 @@ def view_marks():
                          current_semester=semester)
 
 
+def _save_new_mark(add_endpoint, view_endpoint, success_message, default_semester=False):
+    """Both forms save the same canonical mark; no alternate write path."""
+    try:
+        student_id = request.form.get('student_id', type=int)
+        course_id = request.form.get('course_id', type=int)
+        student = db.session.get(Student, student_id) if student_id else None
+        if student is None:
+            raise ValueError('Select an approved student.')
+        semester = request.form.get('semester')
+        if semester is None and default_semester:
+            semester = student.semester
+        marks, total_marks = validate_scores(request.form)
+        subject = resolve_mark_subject(student, course_id, semester,
+                                       request.form.get('subject', ''))
+        ensure_marks_schema()
+        if duplicate_mark(student.id, course_id, subject, subject.semester):
+            raise ValueError('Marks already exist for this subject and semester. Use edit to update.')
+        db.session.add(Marks(student_id=student.id, course_id=course_id,
+                             subject_id=subject.id, subject=subject.subject_name,
+                             semester=subject.semester, marks=marks, total_marks=total_marks))
+        db.session.commit()
+        flash(success_message, 'success')
+        return redirect(url_for(view_endpoint))
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc), 'danger')
+    except IntegrityError:
+        db.session.rollback()
+        flash('Marks already exist or the selected enrollment is no longer valid.', 'warning')
+    except Exception:
+        db.session.rollback()
+        flash('An error occurred while adding marks. Please try again.', 'danger')
+    return redirect(url_for(add_endpoint))
+
+
+def _save_edited_mark(mark, add_endpoint, view_endpoint, success_message, allow_subject_change=False):
+    """Validate everything before mutating the record."""
+    try:
+        scores = validate_scores(request.form)
+        subject_name = request.form.get('subject', '') if allow_subject_change else mark.subject
+        subject = resolve_mark_subject(mark.student, mark.course_id, mark.semester, subject_name)
+        ensure_marks_schema()
+        if duplicate_mark(mark.student_id, mark.course_id, subject, mark.semester, exclude_id=mark.id):
+            raise ValueError('Marks already exist for this subject and semester.')
+        mark.subject_id = subject.id
+        mark.subject = subject.subject_name
+        mark.marks, mark.total_marks = scores
+        db.session.commit()
+        flash(success_message, 'success')
+        return redirect(url_for(view_endpoint))
+    except ValueError as exc:
+        db.session.rollback()
+        flash(str(exc), 'danger')
+    except IntegrityError:
+        db.session.rollback()
+        flash('Marks already exist or the selected enrollment is no longer valid.', 'warning')
+    except Exception:
+        db.session.rollback()
+        flash('An error occurred while updating marks. Please try again.', 'danger')
+    return redirect(url_for(add_endpoint, mark_id=mark.id))
+
+
+def _approved_students():
+    return Student.query.join(User).filter(User.approved.is_(True), User.role == 'student').all()
+
+
 @teacher_bp.route('/marks/add', methods=['GET', 'POST'])
 @login_required
 @teacher_required
 def add_marks():
-    """Add marks for a student with semester selection"""
+    """Add marks for a student with semester selection."""
     if request.method == 'POST':
-        student_id = request.form.get('student_id', type=int)
-        course_id = request.form.get('course_id', type=int)
-        subject = request.form.get('subject', '').strip()
-        marks = request.form.get('marks', type=float)
-        total_marks = request.form.get('total_marks', type=float, default=100.0)
-        semester_str = request.form.get('semester', '')
-        
-        # Validation
-        errors = []
-        
-        if not all([student_id, course_id, subject, marks is not None, semester_str]):
-            errors.append('All fields are required.')
-        
-        if marks is not None and (marks < 0 or marks > total_marks):
-            errors.append(f'Marks must be between 0 and {total_marks}.')
-        
-        if subject and len(subject) < 3:
-            errors.append('Subject name must be at least 3 characters long.')
-        
-        # Validate semester
-        try:
-            semester = int(semester_str)
-            if semester < 1 or semester > 8:
-                errors.append('Semester must be between 1 and 8.')
-        except (ValueError, TypeError):
-            errors.append('Invalid semester value.')
-        
-        if errors:
-            for error in errors:
-                flash(error, 'danger')
-            return redirect(url_for('teacher.add_marks'))
-        
-        student = Student.query.get_or_404(student_id)
-        course = Course.query.get_or_404(course_id)
-        
-        try:
-            # Check if marks already exist for this subject in this semester
-            existing_marks = Marks.query.filter_by(
-                student_id=student_id,
-                course_id=course_id,
-                subject=subject,
-                semester=semester
-            ).first()
-            
-            if existing_marks:
-                flash('Marks already exist for this subject in this semester. Use edit to update.', 'warning')
-                return redirect(url_for('teacher.add_marks'))
-            
-            mark = Marks(
-                student_id=student_id,
-                course_id=course_id,
-                subject=subject,
-                marks=marks,
-                total_marks=total_marks,
-                semester=semester
-            )
-            db.session.add(mark)
-            db.session.commit()
-            
-            flash(f'Marks added successfully for Semester {semester}!', 'success')
-            return redirect(url_for('teacher.view_marks'))
-        
-        except Exception as e:
-            db.session.rollback()
-            flash('An error occurred while adding marks. Please try again.', 'danger')
-            return redirect(url_for('teacher.add_marks'))
-    
-    # Get data for dropdown menus
-    students = Student.query.join(User).filter(User.approved == True).all()
-    courses = Course.query.all()
-    
-    return render_template('add_marks.html', students=students, courses=courses)
+        return _save_new_mark('teacher.add_marks', 'teacher.view_marks', 'Marks added successfully!')
+    return render_template('add_marks.html', students=_approved_students(), courses=Course.query.all())
 
 
 @teacher_bp.route('/marks/<int:mark_id>/edit', methods=['GET', 'POST'])
 @login_required
 @teacher_required
 def edit_marks(mark_id):
-    """Edit marks for a student"""
+    """Edit marks for a student."""
     mark = Marks.query.get_or_404(mark_id)
-    
     if request.method == 'POST':
-        new_marks = request.form.get('marks', type=float)
-        total_marks = request.form.get('total_marks', type=float, default=100.0)
-        
-        # Validation
-        errors = []
-        
-        if new_marks is None:
-            errors.append('Marks are required.')
-        
-        if new_marks is not None and (new_marks < 0 or new_marks > total_marks):
-            errors.append(f'Marks must be between 0 and {total_marks}.')
-        
-        if errors:
-            for error in errors:
-                flash(error, 'danger')
-            return redirect(url_for('teacher.edit_marks', mark_id=mark_id))
-        
-        try:
-            mark.marks = new_marks
-            mark.total_marks = total_marks
-            db.session.commit()
-            flash('Marks updated successfully!', 'success')
-            return redirect(url_for('teacher.view_marks'))
-        
-        except Exception as e:
-            db.session.rollback()
-            flash('An error occurred while updating marks. Please try again.', 'danger')
-            return redirect(url_for('teacher.edit_marks', mark_id=mark_id))
-    
+        return _save_edited_mark(mark, 'teacher.edit_marks', 'teacher.view_marks',
+                                 'Marks updated successfully!')
     return render_template('edit_marks.html', mark=mark)
 
 
@@ -674,8 +645,15 @@ def add_subject():
         subject_name = request.form.get('subject_name', '').strip()
         course_id = request.form.get('course_id', type=int)
         description = request.form.get('description', '').strip()
-        
+        try:
+            semester = int(request.form.get('semester', '1'))
+        except (ValueError, TypeError):
+            semester = 0
+
         # Validation
+        if not 1 <= semester <= 8:
+            flash('Semester must be between 1 and 8.', 'danger')
+            return redirect(url_for('teacher.add_subject'))
         if not subject_name or not course_id:
             flash('Subject name and course are required.', 'danger')
             return redirect(url_for('teacher.add_subject'))
@@ -684,7 +662,8 @@ def add_subject():
         course = Course.query.get_or_404(course_id)
         
         # Check for duplicate subject in course
-        existing = Subject.query.filter_by(subject_name=subject_name, course_id=course_id).first()
+        existing = next((item for item in Subject.query.filter_by(course_id=course_id, semester=semester)
+                         if item.subject_name.strip().casefold() == subject_name.casefold()), None)
         if existing:
             flash(f'Subject "{subject_name}" already exists in {course.course_name}.', 'warning')
             return redirect(url_for('teacher.add_subject'))
@@ -693,6 +672,7 @@ def add_subject():
             subject = Subject(
                 subject_name=subject_name,
                 course_id=course_id,
+                semester=semester,
                 description=description
             )
             db.session.add(subject)
@@ -760,69 +740,22 @@ def view_results():
 @login_required
 @teacher_required
 def add_results():
-    """Teacher adds marks/results for a student"""
+    """Teacher adds marks/results for a student."""
     if request.method == 'POST':
-        student_id = request.form.get('student_id', type=int)
-        course_id = request.form.get('course_id', type=int)
-        subject = request.form.get('subject', '').strip()
-        marks = request.form.get('marks', type=float)
-        total_marks = request.form.get('total_marks', type=float, default=100)
-        
-        # Validation
-        errors = []
-        if not student_id or not course_id or not subject or marks is None:
-            errors.append('All fields are required.')
-        if marks < 0 or total_marks <= 0:
-            errors.append('Marks must be valid positive numbers.')
-        
-        if errors:
-            for error in errors:
-                flash(error, 'danger')
-            return redirect(url_for('teacher.add_results'))
-        
-        try:
-            mark = Marks(
-                student_id=student_id,
-                course_id=course_id,
-                subject=subject,
-                marks=marks,
-                total_marks=total_marks
-            )
-            db.session.add(mark)
-            db.session.commit()
-            flash('Result added successfully!', 'success')
-        except Exception as e:
-            db.session.rollback()
-            flash('An error occurred while adding result. Please try again.', 'danger')
-        
-        return redirect(url_for('teacher.view_results'))
-    
-    students = Student.query.all()
-    courses = Course.query.all()
-    return render_template('add_results.html', students=students, courses=courses)
+        return _save_new_mark('teacher.add_results', 'teacher.view_results',
+                              'Result added successfully!', default_semester=True)
+    return render_template('add_results.html', students=_approved_students(), courses=Course.query.all())
 
 
 @teacher_bp.route('/results/<int:mark_id>/edit', methods=['GET', 'POST'])
 @login_required
 @teacher_required
 def edit_results(mark_id):
-    """Edit existing marks/results"""
+    """Edit existing marks/results."""
     mark = Marks.query.get_or_404(mark_id)
-    
     if request.method == 'POST':
-        mark.subject = request.form.get('subject', '').strip()
-        mark.marks = float(request.form.get('marks', 0))
-        mark.total_marks = float(request.form.get('total_marks', 100))
-        mark.updated_at = datetime.utcnow()
-        
-        try:
-            db.session.commit()
-            flash('Result updated successfully!', 'success')
-            return redirect(url_for('teacher.view_results'))
-        except Exception as e:
-            db.session.rollback()
-            flash('An error occurred while updating result. Please try again.', 'danger')
-    
+        return _save_edited_mark(mark, 'teacher.edit_results', 'teacher.view_results',
+                                 'Result updated successfully!', allow_subject_change=True)
     return render_template('edit_results.html', mark=mark)
 
 
