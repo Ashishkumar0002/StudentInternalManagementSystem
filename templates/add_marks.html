@@ -41,7 +41,7 @@
                             <div class="col-md-6">
                                 <div class="mb-3">
                                     <label for="subject" class="form-label">Subject *</label>
-                                    <input type="text" class="form-control" id="subject" name="subject" placeholder="e.g., Algebra" required>
+                                    <input type="text" class="form-control" id="subject" name="subject" placeholder="Enrolled subject name" required>
                                 </div>
                             </div>
                             <div class="col-md-6">
@@ -61,13 +61,13 @@
                             <div class="col-md-6">
                                 <div class="mb-3">
                                     <label for="total_marks" class="form-label">Total Marks</label>
-                                    <input type="number" class="form-control" id="total_marks" name="total_marks" value="100" step="0.01" required>
+                                    <input type="number" class="form-control" id="total_marks" name="total_marks" value="100" step="0.01" min="0.01" required>
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="mb-3">
                                     <label for="marks" class="form-label">Marks Obtained *</label>
-                                    <input type="number" class="form-control" id="marks" name="marks" placeholder="0-100" step="0.01" required>
+                                    <input type="number" class="form-control" id="marks" name="marks" placeholder="0-100" step="0.01" min="0" required>
                                 </div>
                             </div>
                         </div>

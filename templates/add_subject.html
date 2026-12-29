@@ -45,6 +45,14 @@
                         <input type="text" class="form-control" id="subject_name" name="subject_name" placeholder="e.g., Mathematics, Science" required>
                     </div>
                     
+                    <div class="mb-3">
+                        <label for="semester" class="form-label">Semester</label>
+                        <select class="form-control" id="semester" name="semester" required>
+                            {% for sem in range(1, 9) %}
+                            <option value="{{ sem }}">Semester {{ sem }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
                     <!-- Description -->
                     <div class="mb-3">
                         <label for="description" class="form-label">
