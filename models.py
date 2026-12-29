@@ -184,11 +184,15 @@ class Marks(db.Model):
     FEATURE: Semester field ensures marks are organized semester-wise
     """
     __tablename__ = 'marks'
+    __table_args__ = (
+        db.UniqueConstraint('student_id', 'course_id', 'subject_id', 'semester',
+                            name='uq_marks_student_course_subject_semester'),
+    )
     
     id = db.Column(db.Integer, primary_key=True)
     student_id = db.Column(db.Integer, db.ForeignKey('students.id'), nullable=False)
     course_id = db.Column(db.Integer, db.ForeignKey('courses.id'), nullable=False)
-    subject_id = db.Column(db.Integer, db.ForeignKey('subjects.id'), nullable=True)
+    subject_id = db.Column(db.Integer, db.ForeignKey('subjects.id'), nullable=False)
     semester = db.Column(db.Integer, default=1, nullable=False)  # Semester for which marks are recorded (1-8)
     subject = db.Column(db.String(100), nullable=False)  # Subject name (for backward compatibility)
     marks = db.Column(db.Float, default=0.0)  # Marks obtained (0-100)
