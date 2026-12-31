@@ -4,11 +4,14 @@ A beginner-friendly but professional student management system with authenticati
 role-based access control, and complete CRUD operations.
 """
 
-from flask import Flask, render_template, request, redirect, url_for, flash
+from flask import Flask, render_template, request, redirect, url_for, flash, abort, Response, send_file
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from werkzeug.utils import secure_filename
 from datetime import datetime
 import os
+import posixpath
+from sqlalchemy import event
+from utils import private_photo_path
 
 # Import database models
 from models import db, User, Student, Course, Marks
@@ -20,7 +23,8 @@ class Config:
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret-key-please-change-in-production')
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16MB max file size
-    UPLOAD_FOLDER = os.getenv('UPLOAD_FOLDER', 'static/uploads')
+    UPLOAD_FOLDER = 'static/uploads'  # Legacy only; never used for new photos
+    PRIVATE_PHOTO_FOLDER = os.getenv('PRIVATE_PHOTO_FOLDER')
     ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 
 
@@ -36,9 +40,6 @@ def create_app():
     """
     app = Flask(__name__)
     app.config.from_object(Config)
-    
-    # Create upload folder if it doesn't exist
-    os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
     
     # Initialize extensions
     db.init_app(app)
@@ -57,6 +58,15 @@ def create_app():
     
     # Create database tables
     with app.app_context():
+        # SQLite otherwise permits orphaned academic records. The database
+        # rejects a concurrent child insert or parent delete even if an
+        # application pre-check saw no dependent rows.
+        if db.engine.dialect.name == 'sqlite':
+            @event.listens_for(db.engine, 'connect')
+            def enforce_foreign_keys(connection, _record):
+                cursor = connection.cursor()
+                cursor.execute('PRAGMA foreign_keys=ON')
+                cursor.close()
         db.create_all()
     
     # Register blueprints (modular route organization)
@@ -68,6 +78,36 @@ def create_app():
     app.register_blueprint(teacher_bp)
     app.register_blueprint(student_bp)
     
+    @app.before_request
+    def block_legacy_photo_urls():
+        # Legacy files remain untouched, but never served by Flask's static endpoint.
+        if request.endpoint == 'static':
+            filename = posixpath.normpath((request.view_args or {}).get('filename', '').replace(chr(92), '/'))
+            if filename == 'uploads' or filename.startswith('uploads/'):
+                abort(404)
+
+    @app.route('/student-photo/<int:student_id>')
+    @login_required
+    def student_photo(student_id):
+        student = Student.query.get_or_404(student_id)
+        if not current_user.approved or not (
+                current_user.is_teacher() or
+                (current_user.is_student() and student.user_id == current_user.id)):
+            abort(404)
+        path = private_photo_path(student.photo_path)
+        if path is not None and path.is_file():
+            response = send_file(path, mimetype='image/jpeg', conditional=False)
+        else:
+            # Generic placeholder; no legacy file is inspected or exposed.
+            response = Response(
+                '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120">'
+                '<rect width="120" height="120" fill="#e5e7eb"/><circle cx="60" cy="42" r="22" fill="#9ca3af"/>'
+                '<path d="M17 113a43 43 0 0 1 86 0" fill="#9ca3af"/></svg>',
+                mimetype='image/svg+xml')
+        response.headers['Cache-Control'] = 'private, no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        return response
+
     # Home route - redirects based on user role
     @app.route('/')
     def home():
