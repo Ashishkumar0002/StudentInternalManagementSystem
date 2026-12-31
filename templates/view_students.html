@@ -65,7 +65,7 @@
                         <tr>
                             <td>
                                 <div class="d-flex align-items-center">
-                                    <img src="{{ url_for('static', filename='uploads/' + student.photo_path) }}" 
+                                    <img src="{{ url_for('student_photo', student_id=student.id) }}" 
                                          alt="Photo" class="rounded-circle me-2" width="32" height="32">
                                     {{ student.user.name }}
                                 </div>
