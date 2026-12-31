@@ -8,8 +8,8 @@ from flask_login import login_user, logout_user, login_required, current_user
 from models import db, User, Student
 from datetime import datetime
 from utils import (
-    allowed_file, save_uploaded_file, validate_email, 
-    validate_phone, validate_password, UPLOAD_FOLDER
+    save_uploaded_file, delete_uploaded_file, validate_email,
+    validate_phone, validate_password
 )
 
 # Create blueprint
@@ -130,6 +130,7 @@ def register():
                 flash(error, 'danger')
             return redirect(url_for('auth.register'))
         
+        photo_filename = 'default.jpg'
         try:
             # Create new user (not approved by default)
             user = User(
@@ -165,8 +166,14 @@ def register():
             flash('Registration successful! Your account is pending teacher approval. Please check back later.', 'success')
             return redirect(url_for('auth.login'))
         
-        except Exception as e:
+        except ValueError as exc:
             db.session.rollback()
+            delete_uploaded_file(photo_filename)
+            flash(str(exc), 'danger')
+            return redirect(url_for('auth.register'))
+        except Exception:
+            db.session.rollback()
+            delete_uploaded_file(photo_filename)
             flash('An error occurred during registration. Please try again later.', 'danger')
             return redirect(url_for('auth.register'))
     

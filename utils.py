@@ -1,89 +1,107 @@
-"""
-Utility Functions for Student Management System
-Consolidates common functions used across routes
-"""
-
+"""Utility functions for Student Management System."""
+import io
 import os
-from werkzeug.utils import secure_filename
-from datetime import datetime
+import re
+import uuid
+import warnings
+from pathlib import Path
 
+from flask import current_app
+from PIL import Image, UnidentifiedImageError
 
-# Configuration
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
-UPLOAD_FOLDER = 'static/uploads'
+PHOTO_MAX_BYTES = 5 * 1024 * 1024
+PHOTO_MAX_SIDE = 4096
+PHOTO_MAX_PIXELS = 12_000_000
+PHOTO_NAME = re.compile(r'[a-f0-9]{32}\.jpg\Z')
 
 
 def allowed_file(filename):
-    """
-    Check if uploaded file has allowed extension
-    
-    Args:
-        filename (str): Name of the file to check
-        
-    Returns:
-        bool: True if file extension is allowed, False otherwise
-    """
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
-def save_uploaded_file(file, entity_id, prefix=''):
-    """
-    Save an uploaded file to the server with a unique name
-    
-    Args:
-        file: File object from request.files
-        entity_id (int): ID of the entity (student ID, user ID, etc.)
-        prefix (str): Optional prefix for the filename
-        
-    Returns:
-        str: Filename if successful, 'default.jpg' if failed or no file
-    """
-    if not file or file.filename == '':
+def private_photo_folder():
+    """Resolve private storage and refuse configurations that expose photos."""
+    folder = Path(current_app.config.get('PRIVATE_PHOTO_FOLDER') or
+                  Path(current_app.instance_path) / 'student_photos').resolve()
+    static = Path(current_app.static_folder).resolve()
+    if folder == static or static in folder.parents or folder in static.parents:
+        raise RuntimeError('Private photo storage must be outside the static directory.')
+    return folder
+
+
+def private_photo_path(filename):
+    """Never resolve arbitrary names from a request or legacy database row."""
+    if not isinstance(filename, str) or not PHOTO_NAME.fullmatch(filename):
+        return None
+    path = private_photo_folder() / filename
+    # No symlink traversal; uploads are exclusively created by this utility.
+    if path.is_symlink():
+        return None
+    return path
+
+
+def save_uploaded_file(file, entity_id=None, prefix=''):
+    """Decode, bound, and re-encode a raster upload without original metadata."""
+    if not file or not file.filename:
         return 'default.jpg'
-    
     if not allowed_file(file.filename):
-        return 'default.jpg'
-    
+        raise ValueError('Please upload a JPEG, PNG or GIF photo.')
+    payload = file.stream.read(PHOTO_MAX_BYTES + 1)
+    if not payload or len(payload) > PHOTO_MAX_BYTES:
+        raise ValueError('Photo must be non-empty and no larger than 5 MB.')
     try:
-        # Create filename with timestamp to ensure uniqueness
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        filename = secure_filename(f"{prefix}_{entity_id}_{timestamp}_{file.filename}")
-        
-        # Ensure upload folder exists
-        os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-        
-        # Save file
-        filepath = os.path.join(UPLOAD_FOLDER, filename)
-        file.save(filepath)
-        
-        return filename
-    except Exception as e:
-        print(f"Error saving file: {str(e)}")
-        return 'default.jpg'
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(payload)) as source:
+                if (source.format not in {'JPEG', 'PNG', 'GIF'} or
+                        source.width > PHOTO_MAX_SIDE or source.height > PHOTO_MAX_SIDE or
+                        source.width * source.height > PHOTO_MAX_PIXELS):
+                    raise ValueError('Unsupported photo format or dimensions.')
+                source.verify()
+            # Verify compressed input, reopen and fully decode before storage.
+            with Image.open(io.BytesIO(payload)) as source:
+                source.seek(0)
+                decoded = source.convert('RGBA')
+                clean = Image.new('RGB', decoded.size, 'white')
+                clean.paste(decoded, mask=decoded.getchannel('A'))
+                encoded = io.BytesIO()
+                clean.save(encoded, format='JPEG', quality=85)
+    except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError,
+            Image.DecompressionBombWarning) as exc:
+        raise ValueError('Invalid or unsafe photo.') from exc
+    if encoded.tell() > PHOTO_MAX_BYTES:
+        raise ValueError('Processed photo is too large.')
+    folder = private_photo_folder()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    filename = uuid.uuid4().hex + '.jpg'
+    destination = folder / filename
+    created = False
+    try:
+        with destination.open('xb') as output:
+            created = True
+            output.write(encoded.getvalue())
+    except OSError:
+        # A failed write must not leave a partial file. Do not remove collisions.
+        if created:
+            delete_uploaded_file(filename)
+        raise
+    return filename
 
 
 def delete_uploaded_file(filename):
-    """
-    Delete an uploaded file from the server
-    
-    Args:
-        filename (str): Name of the file to delete
-        
-    Returns:
-        bool: True if successful, False otherwise
-    """
-    if not filename or filename == 'default.jpg':
-        return False
-    
+    """Delete only a new private photo, never a legacy or arbitrary path."""
     try:
-        filepath = os.path.join(UPLOAD_FOLDER, filename)
-        if os.path.exists(filepath):
-            os.remove(filepath)
-            return True
-    except Exception as e:
-        print(f"Error deleting file: {str(e)}")
-    
-    return False
+        path = private_photo_path(filename)
+        if path is None:
+            return False
+        path.unlink()
+        return True
+    except FileNotFoundError:
+        return False
+    except (OSError, RuntimeError):
+        current_app.logger.warning('Private photo cleanup failed.')
+        return False
 
 
 def validate_email(email):

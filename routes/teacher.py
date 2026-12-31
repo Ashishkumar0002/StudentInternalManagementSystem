@@ -7,14 +7,14 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from models import db, User, Student, Course, Marks, Subject, StudentSubject, StudentCourse
 from datetime import datetime
+from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 from marks_validation import (validate_scores, resolve_mark_subject,
                               ensure_marks_schema, duplicate_mark)
 from functools import wraps
 import os
 from utils import (
-    allowed_file, save_uploaded_file, delete_uploaded_file,
-    validate_phone, UPLOAD_FOLDER
+    save_uploaded_file, delete_uploaded_file, validate_phone
 )
 
 # Create blueprint
@@ -142,6 +142,7 @@ def add_student():
                 flash(error, 'danger')
             return redirect(url_for('teacher.add_student'))
         
+        photo_filename = 'default.jpg'
         try:
             # Create new user (approved by default when teacher adds)
             user = User(
@@ -177,8 +178,14 @@ def add_student():
             flash(f'Student {name} added successfully!', 'success')
             return redirect(url_for('teacher.view_students'))
         
-        except Exception as e:
+        except ValueError as exc:
             db.session.rollback()
+            delete_uploaded_file(photo_filename)
+            flash(str(exc), 'danger')
+            return redirect(url_for('teacher.add_student'))
+        except Exception:
+            db.session.rollback()
+            delete_uploaded_file(photo_filename)
             flash('An error occurred while adding the student. Please try again.', 'danger')
             return redirect(url_for('teacher.add_student'))
     
@@ -215,31 +222,66 @@ def edit_student(student_id):
                 flash(error, 'danger')
             return redirect(url_for('teacher.edit_student', student_id=student_id))
         
+        old_photo = student.photo_path
+        new_photo = None
         try:
             student.dob = datetime.strptime(dob, '%Y-%m-%d').date()
-            
-            # Handle photo upload
-            if 'photo' in request.files:
-                photo_file = request.files['photo']
-                if photo_file and photo_file.filename != '':
-                    # Delete old photo if not default
-                    if student.photo_path != 'default.jpg':
-                        delete_uploaded_file(student.photo_path)
-                    
-                    # Save new photo
-                    new_photo = save_uploaded_file(photo_file, student.id, prefix='student')
-                    student.photo_path = new_photo
-            
+            photo_file = request.files.get('photo')
+            if photo_file and photo_file.filename:
+                new_photo = save_uploaded_file(photo_file, student.id, prefix='student')
+                student.photo_path = new_photo
+
             db.session.commit()
+            # The old photo is still needed if validation or commit fails.
+            if new_photo:
+                delete_uploaded_file(old_photo)
             flash(f'Student {student.user.name} updated successfully!', 'success')
             return redirect(url_for('teacher.view_students'))
         
-        except Exception as e:
+        except ValueError as exc:
             db.session.rollback()
+            delete_uploaded_file(new_photo)
+            flash(str(exc), 'danger')
+            return redirect(url_for('teacher.edit_student', student_id=student_id))
+        except Exception:
+            db.session.rollback()
+            delete_uploaded_file(new_photo)
             flash('An error occurred while updating the student. Please try again.', 'danger')
             return redirect(url_for('teacher.edit_student', student_id=student_id))
     
     return render_template('edit_student.html', student=student)
+
+
+def _require_restrictive_academic_schema():
+    """Fail closed for old schemas without restrictive foreign keys.
+
+    Application checks alone cannot stop a concurrent request creating a
+    dependent row between check and deletion. No migration is run here.
+    """
+    inspector = inspect(db.session.connection())
+    required = {
+        'marks': {'student_id': 'students', 'course_id': 'courses', 'subject_id': 'subjects'},
+        'student_courses': {'student_id': 'students', 'course_id': 'courses'},
+        'student_subjects': {'student_id': 'students', 'subject_id': 'subjects'},
+        'subjects': {'course_id': 'courses'},
+        'students': {'user_id': 'users'},
+    }
+    for table, links in required.items():
+        actual = inspector.get_foreign_keys(table)
+        for column, target in links.items():
+            if not any(fk.get('constrained_columns') == [column] and
+                       fk.get('referred_table') == target and
+                       fk.get('referred_columns') == ['id'] and
+                       (fk.get('options', {}).get('ondelete') or 'NO ACTION').upper()
+                       in {'NO ACTION', 'RESTRICT'} for fk in actual):
+                raise ValueError('Deletion disabled: academic database requires an explicit schema review.')
+
+
+def _student_dependencies(student_id):
+    """Protect both marks and enrollment records from implicit cascades."""
+    return (Marks.query.filter_by(student_id=student_id).first() is not None or
+            StudentCourse.query.filter_by(student_id=student_id).first() is not None or
+            StudentSubject.query.filter_by(student_id=student_id).first() is not None)
 
 
 @teacher_bp.route('/students/<int:student_id>/delete', methods=['POST'])
@@ -251,21 +293,20 @@ def delete_student(student_id):
     user = student.user
     student_name = user.name
     
+    photo = student.photo_path
+    if _student_dependencies(student_id):
+        flash('Student has academic records or enrollments and cannot be deleted.', 'warning')
+        return redirect(url_for('teacher.view_students'))
     try:
-        # Delete photo if not default
-        if student.photo_path != 'default.jpg':
-            delete_uploaded_file(student.photo_path)
-        
-        # Delete related marks
-        Marks.query.filter_by(student_id=student_id).delete()
-        
-        # Delete student and user
-        db.session.delete(student)
-        db.session.delete(user)
+        _require_restrictive_academic_schema()
+        # Bulk deletes bypass ORM cascade; existing foreign keys enforce
+        # the same restriction atomically, including concurrent requests.
+        Student.query.filter_by(id=student_id).delete(synchronize_session=False)
+        User.query.filter_by(id=user.id).delete(synchronize_session=False)
         db.session.commit()
-        
+        delete_uploaded_file(photo)
         flash(f'Student {student_name} deleted successfully!', 'success')
-    except Exception as e:
+    except Exception:
         db.session.rollback()
         flash('An error occurred while deleting the student. Please try again.', 'danger')
     
@@ -341,22 +382,24 @@ def reject_student(user_id):
     student = Student.query.filter_by(user_id=user_id).first()
     user_name = user.name
     
-    if user.role != 'student':
-        flash('Invalid request.', 'danger')
+    if user.role != 'student' or user.approved:
+        flash('Only pending student registrations may be rejected.', 'danger')
         return redirect(url_for('teacher.approvals'))
-    
+    if student and _student_dependencies(student.id):
+        flash('Student has academic records or enrollments and cannot be rejected.', 'warning')
+        return redirect(url_for('teacher.approvals'))
+    photo = student.photo_path if student else None
     try:
-        # Delete student profile and photo
+        _require_restrictive_academic_schema()
         if student:
-            if student.photo_path != 'default.jpg':
-                delete_uploaded_file(student.photo_path)
-            db.session.delete(student)
-        
-        # Delete user
-        db.session.delete(user)
+            Student.query.filter_by(id=student.id).delete(synchronize_session=False)
+        deleted = User.query.filter_by(id=user_id, approved=False, role='student').delete(synchronize_session=False)
+        if deleted != 1:
+            raise ValueError('Registration is no longer pending.')
         db.session.commit()
+        delete_uploaded_file(photo)
         flash(f'{user_name} has been rejected and deleted.', 'success')
-    except Exception as e:
+    except Exception:
         db.session.rollback()
         flash('An error occurred while rejecting the student. Please try again.', 'danger')
     
@@ -416,17 +459,19 @@ def delete_course(course_id):
     """Delete a course"""
     course = Course.query.get_or_404(course_id)
     
+    if (Marks.query.filter_by(course_id=course_id).first() or
+            StudentCourse.query.filter_by(course_id=course_id).first() or
+            Subject.query.filter_by(course_id=course_id).first()):
+        flash('Course has marks, enrollments or subjects and cannot be deleted.', 'warning')
+        return redirect(url_for('teacher.view_courses'))
     try:
-        # Delete all marks associated with this course
-        Marks.query.filter_by(course_id=course_id).delete()
-        
-        # Delete course
-        db.session.delete(course)
+        _require_restrictive_academic_schema()
+        Course.query.filter_by(id=course_id).delete(synchronize_session=False)
         db.session.commit()
         flash('Course deleted successfully!', 'success')
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        flash(f'An error occurred: {str(e)}', 'danger')
+        flash('Course could not be deleted. Academic records were preserved.', 'danger')
     
     return redirect(url_for('teacher.view_courses'))
 
@@ -696,8 +741,13 @@ def delete_subject(subject_id):
     subject = Subject.query.get_or_404(subject_id)
     subject_name = subject.subject_name
     
+    if (Marks.query.filter_by(subject_id=subject_id).first() or
+            StudentSubject.query.filter_by(subject_id=subject_id).first()):
+        flash('Subject has marks or enrollments and cannot be deleted.', 'warning')
+        return redirect(url_for('teacher.view_subjects'))
     try:
-        db.session.delete(subject)
+        _require_restrictive_academic_schema()
+        Subject.query.filter_by(id=subject_id).delete(synchronize_session=False)
         db.session.commit()
         flash(f'Subject "{subject_name}" deleted successfully!', 'success')
     except Exception as e:

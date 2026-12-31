@@ -71,7 +71,7 @@
                         <div class="mb-3">
                             <label for="photo" class="form-label">Profile Photo (Optional)</label>
                             <div class="d-flex align-items-center gap-3">
-                                <img src="{{ url_for('static', filename='uploads/' + student.photo_path) }}" 
+                                <img src="{{ url_for('student_photo', student_id=student.id) }}" 
                                      alt="Current Photo" style="max-width: 80px; border-radius: 5px;">
                                 <input type="file" class="form-control" id="photo" name="photo" accept="image/*">
                             </div>

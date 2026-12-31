@@ -12,7 +12,7 @@
                 </div>
                 <div class="card-body">
                     <div class="text-center mb-4">
-                        <img src="{{ url_for('static', filename='uploads/' + student.photo_path) }}" 
+                        <img src="{{ url_for('student_photo', student_id=student.id) }}" 
                              alt="Profile" class="rounded-circle" width="100" height="100">
                     </div>
                     
