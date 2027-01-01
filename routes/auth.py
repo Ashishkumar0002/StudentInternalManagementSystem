@@ -7,6 +7,14 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_user, logout_user, login_required, current_user
 from models import db, User, Student
 from datetime import datetime
+from sqlalchemy.exc import IntegrityError
+from werkzeug.security import generate_password_hash, check_password_hash
+from auth_limit import allow_attempt
+
+# Match the hashing work performed for real accounts, without using account data.
+_DUMMY_HASH = generate_password_hash('dummy-hash-only')
+_LOGIN_ERROR = 'Invalid credentials or account unavailable.'
+_REGISTRATION_MSG = 'If eligible, your registration is pending teacher approval. Please check back later.'
 from utils import (
     save_uploaded_file, delete_uploaded_file, validate_email,
     validate_phone, validate_password
@@ -27,6 +35,8 @@ def login():
         return redirect(url_for('home'))
     
     if request.method == 'POST':
+        if not allow_attempt('login'):
+            return 'Too many attempts. Try again later.', 429, {'Retry-After': '300'}
         email = request.form.get('email', '').strip()
         password = request.form.get('password', '').strip()
         role = request.form.get('role', 'student')  # 'teacher' or 'student'
@@ -40,23 +50,13 @@ def login():
             flash('Please enter a valid email address.', 'danger')
             return redirect(url_for('auth.login'))
         
-        # Find user by email and role
+        # Identical visible failures for unknown, incorrect-role, wrong-password and pending accounts.
         user = User.query.filter_by(email=email, role=role).first()
-        
-        if user is None:
-            flash(f'No {role} account found with this email.', 'danger')
+        valid = user.check_password(password) if user else check_password_hash(_DUMMY_HASH, password)
+        if not valid or not user or not user.approved:
+            flash(_LOGIN_ERROR, 'danger')
             return redirect(url_for('auth.login'))
-        
-        # Verify password
-        if not user.check_password(password):
-            flash('Invalid password. Please try again.', 'danger')
-            return redirect(url_for('auth.login'))
-        
-        # Check if user is approved (students need approval, teachers are auto-approved)
-        if not user.approved:
-            flash('Your account is pending approval by the teacher. Please check back later.', 'warning')
-            return redirect(url_for('auth.login'))
-        
+
         # Login successful
         login_user(user)
         flash(f'Welcome back, {user.name}!', 'success')
@@ -80,6 +80,8 @@ def register():
         return redirect(url_for('home'))
     
     if request.method == 'POST':
+        if not allow_attempt('register'):
+            return 'Too many attempts. Try again later.', 429, {'Retry-After': '300'}
         # Get form data
         name = request.form.get('name', '').strip()
         email = request.form.get('email', '').strip()
@@ -112,9 +114,6 @@ def register():
         if email and not validate_email(email):
             errors.append('Please enter a valid email address.')
         
-        if User.query.filter_by(email=email).first():
-            errors.append('Email already registered. Please login or use a different email.')
-        
         is_valid, pwd_error = validate_password(password)
         if password and not is_valid:
             errors.append(pwd_error)
@@ -130,6 +129,10 @@ def register():
                 flash(error, 'danger')
             return redirect(url_for('auth.register'))
         
+        if User.query.filter_by(email=email).first():
+            flash(_REGISTRATION_MSG, 'success')
+            return redirect(url_for('auth.login'))
+
         photo_filename = 'default.jpg'
         try:
             # Create new user (not approved by default)
@@ -163,9 +166,18 @@ def register():
             db.session.add(student)
             db.session.commit()
             
-            flash('Registration successful! Your account is pending teacher approval. Please check back later.', 'success')
+            flash(_REGISTRATION_MSG, 'success')
             return redirect(url_for('auth.login'))
         
+        except IntegrityError:
+            db.session.rollback()
+            delete_uploaded_file(photo_filename)
+            # A concurrent registration might have won the unique-email constraint.
+            if User.query.filter_by(email=email).first():
+                flash(_REGISTRATION_MSG, 'success')
+                return redirect(url_for('auth.login'))
+            flash('An error occurred during registration. Please try again later.', 'danger')
+            return redirect(url_for('auth.register'))
         except ValueError as exc:
             db.session.rollback()
             delete_uploaded_file(photo_filename)
