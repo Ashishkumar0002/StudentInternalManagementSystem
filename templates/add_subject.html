@@ -48,6 +48,7 @@
                     <div class="mb-3">
                         <label for="semester" class="form-label">Semester</label>
                         <select class="form-control" id="semester" name="semester" required>
+                            <option value="" selected disabled>Select Semester</option>
                             {% for sem in range(1, 9) %}
                             <option value="{{ sem }}">Semester {{ sem }}</option>
                             {% endfor %}
