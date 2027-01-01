@@ -124,15 +124,58 @@ class MarksTest(unittest.TestCase):
             self.assertEqual((mark.subject_id, mark.subject, mark.marks, mark.semester),
                              (self.subject_id, 'Mathematics', 0, 2))
 
-    def test_explicit_allowed_subject_and_result_default_semester(self):
+    def test_explicit_allowed_subject_and_required_result_semester(self):
         payload = self.payload(student_id=self.explicit, subject='Physics')
         payload.pop('semester')
         payload.pop('total_marks')
+        response = self.post('/teacher/results/add', payload)
+        self.assertTrue(response.location.endswith('/teacher/results/add'))
+        self.assertEqual(self.count(), 0)
+        payload['semester'] = '2'
         response = self.post('/teacher/results/add', payload)
         self.assertTrue(response.location.endswith('/teacher/results'))
         with self.app.app_context():
             mark = Marks.query.one()
             self.assertEqual((mark.semester, mark.total_marks), (2, 100))
+
+    def test_explicit_semester_rejected_before_any_write(self):
+        from werkzeug.datastructures import MultiDict
+        for value in (None, '', '0', '9', '-1', '2.5', 'NaN', 'abc', ' 2 ', ['1', '2']):
+            with self.subTest(semester=value):
+                fields = self.payload()
+                subject = dict(course_id=self.course_id, subject_name='New Subject')
+                fields.pop('semester')
+                if value is not None:
+                    fields['semester'] = value
+                    subject['semester'] = value
+                mark_response = self.post('/teacher/results/add', MultiDict(fields))
+                subject_response = self.post('/teacher/subjects/add', MultiDict(subject))
+                self.assertTrue(mark_response.location.endswith('/teacher/results/add'))
+                self.assertTrue(subject_response.location.endswith('/teacher/subjects/add'))
+                self.assertEqual(self.count(), 0)
+                with self.app.app_context():
+                    self.assertIsNone(Subject.query.filter_by(subject_name='New Subject').first())
+
+    def test_semester_history_and_subject_duplicates(self):
+        for semester in ('1', '2', '8'):
+            fields = dict(course_id=self.course_id, subject_name='Seminar', semester=semester)
+            response = self.post('/teacher/subjects/add', fields)
+            self.assertTrue(response.location.endswith('/teacher/subjects'))
+            duplicate = self.post('/teacher/subjects/add', {**fields, 'subject_name':' seminar '})
+            self.assertTrue(duplicate.location.endswith('/teacher/subjects/add'))
+        with self.app.app_context():
+            self.assertEqual(sorted(subject.semester for subject in
+                                    Subject.query.filter_by(subject_name='Seminar')), [1, 2, 8])
+        for semester in ('1', '2'):
+            data = self.payload(semester=semester, subject='Seminar')
+            response = self.post('/teacher/results/add', data)
+            self.assertTrue(response.location.endswith('/teacher/results'))
+            duplicate = self.post('/teacher/results/add', data)
+            self.assertTrue(duplicate.location.endswith('/teacher/results/add'))
+        future = self.post('/teacher/results/add', self.payload(semester='8', subject='Seminar'))
+        self.assertTrue(future.location.endswith('/teacher/results/add'))
+        with self.app.app_context():
+            self.assertEqual(sorted(mark.semester for mark in Marks.query.all()), [1, 2])
 
     def test_edit_invalid_scores_no_mutation_and_edit_valid(self):
         self.post('/teacher/marks/add', self.payload())

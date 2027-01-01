@@ -9,6 +9,14 @@ from models import db, Marks, StudentCourse, StudentSubject, Subject
 MARK_KEY = {'student_id', 'course_id', 'subject_id', 'semester'}
 
 
+def require_semester(form):
+    """Require one explicit semester choice from the teacher's form."""
+    values = form.getlist('semester')
+    if len(values) != 1 or values[0] not in tuple(str(i) for i in range(1, 9)):
+        raise ValueError('Select a semester between 1 and 8.')
+    return int(values[0])
+
+
 def validate_scores(form):
     """Blank/malformed/non-finite values are errors; only an omitted max defaults to 100."""
     try:

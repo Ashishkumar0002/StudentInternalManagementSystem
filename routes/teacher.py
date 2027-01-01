@@ -9,7 +9,7 @@ from models import db, User, Student, Course, Marks, Subject, StudentSubject, St
 from datetime import datetime
 from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
-from marks_validation import (validate_scores, resolve_mark_subject,
+from marks_validation import (validate_scores, require_semester, resolve_mark_subject,
                               ensure_marks_schema, duplicate_mark)
 from functools import wraps
 import os
@@ -563,7 +563,7 @@ def view_marks():
                          current_semester=semester)
 
 
-def _save_new_mark(add_endpoint, view_endpoint, success_message, default_semester=False):
+def _save_new_mark(add_endpoint, view_endpoint, success_message):
     """Both forms save the same canonical mark; no alternate write path."""
     try:
         student_id = request.form.get('student_id', type=int)
@@ -571,9 +571,7 @@ def _save_new_mark(add_endpoint, view_endpoint, success_message, default_semeste
         student = db.session.get(Student, student_id) if student_id else None
         if student is None:
             raise ValueError('Select an approved student.')
-        semester = request.form.get('semester')
-        if semester is None and default_semester:
-            semester = student.semester
+        semester = require_semester(request.form)
         marks, total_marks = validate_scores(request.form)
         subject = resolve_mark_subject(student, course_id, semester,
                                        request.form.get('subject', ''))
@@ -691,13 +689,9 @@ def add_subject():
         course_id = request.form.get('course_id', type=int)
         description = request.form.get('description', '').strip()
         try:
-            semester = int(request.form.get('semester', '1'))
-        except (ValueError, TypeError):
-            semester = 0
-
-        # Validation
-        if not 1 <= semester <= 8:
-            flash('Semester must be between 1 and 8.', 'danger')
+            semester = require_semester(request.form)
+        except ValueError as exc:
+            flash(str(exc), 'danger')
             return redirect(url_for('teacher.add_subject'))
         if not subject_name or not course_id:
             flash('Subject name and course are required.', 'danger')
@@ -793,7 +787,7 @@ def add_results():
     """Teacher adds marks/results for a student."""
     if request.method == 'POST':
         return _save_new_mark('teacher.add_results', 'teacher.view_results',
-                              'Result added successfully!', default_semester=True)
+                              'Result added successfully!')
     return render_template('add_results.html', students=_approved_students(), courses=Course.query.all())
 
 
