@@ -7,6 +7,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash
 from flask_login import login_required, current_user
 from models import db, User, Student, Marks
 from utils import validate_phone, validate_password
+from grading import weighted_percentage
 from functools import wraps
 
 # Create blueprint
@@ -45,13 +46,13 @@ def dashboard():
     current_total_subjects = len(current_marks)
     current_marks_obtained = sum([m.marks for m in current_marks]) if current_marks else 0
     current_marks_possible = sum([m.total_marks for m in current_marks]) if current_marks else 0
-    current_percentage = (current_marks_obtained / current_marks_possible * 100) if current_marks_possible > 0 else 0
+    current_percentage = weighted_percentage(current_marks)
     
     # Overall statistics
     total_subjects = len(all_marks)
     total_marks_obtained = sum([m.marks for m in all_marks]) if all_marks else 0
     total_marks_possible = sum([m.total_marks for m in all_marks]) if all_marks else 0
-    overall_percentage = (total_marks_obtained / total_marks_possible * 100) if total_marks_possible > 0 else 0
+    overall_percentage = weighted_percentage(all_marks)
     
     # Get unique courses
     courses = set([m.course.course_name for m in current_marks])
@@ -67,7 +68,7 @@ def dashboard():
         if sem_marks:
             sem_obtained = sum([m.marks for m in sem_marks])
             sem_total = sum([m.total_marks for m in sem_marks])
-            sem_percentage = (sem_obtained / sem_total * 100) if sem_total > 0 else 0
+            sem_percentage = weighted_percentage(sem_marks)
             semester_data[sem] = {
                 'marks': sem_obtained,
                 'total': sem_total,
@@ -262,10 +263,7 @@ def view_results():
     passed = sum(1 for r in results if r.get_status() == 'Pass')
     failed = sum(1 for r in results if r.get_status() == 'Fail')
     
-    if total_results > 0:
-        overall_percentage = sum([r.get_percentage() for r in results]) / total_results
-    else:
-        overall_percentage = 0
+    overall_percentage = weighted_percentage(results)
     
     # Group results by course
     results_by_course = {}
